@@ -105,6 +105,16 @@
       button.ghost:active { box-shadow: 0 1px 0 #7d9b86; }
       .reset-game-button { width:100%; margin-top:8px; background:linear-gradient(180deg,#ffd6d6,#ff9c9c) !important; box-shadow:0 4px 0 #a84343,0 8px 16px rgba(0,0,0,.28) !important; color:#571616 !important; }
       .reset-game-button:active { box-shadow:0 1px 0 #a84343 !important; }
+      .reset-confirm { position:fixed; inset:0; z-index:1000; display:none; align-items:center; justify-content:center; padding:20px; background:rgba(0,12,5,.78); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+      .reset-confirm.show { display:flex; }
+      .reset-confirm-card { width:min(100%,360px); border:1px solid rgba(255,210,63,.55); border-radius:24px; padding:24px; text-align:center; color:#f5fff6; background:linear-gradient(155deg,#123c25,#071d11); box-shadow:0 24px 70px rgba(0,0,0,.65), inset 0 1px rgba(255,255,255,.09); animation:cardIn .28s cubic-bezier(.2,1.3,.4,1); }
+      .reset-confirm-icon { width:58px; height:58px; margin:0 auto 12px; display:grid; place-items:center; border-radius:18px; color:#ffe28a; font-size:30px; background:rgba(255,210,63,.13); border:1px solid rgba(255,210,63,.35); }
+      .reset-confirm-card h2 { margin:0; color:#fff; font:700 1.45rem/1.15 "Fredoka",sans-serif; }
+      .reset-confirm-card p { margin:9px 0 20px; color:#c7dfcd; font-size:.95rem; font-weight:700; line-height:1.45; }
+      .reset-confirm-actions { display:flex; gap:10px; }
+      .reset-confirm-actions button { flex:1; min-height:46px; }
+      .reset-confirm-cancel { background:linear-gradient(180deg,#f5fff6,#cfe2d3); box-shadow:0 4px 0 #75927b; }
+      .reset-confirm-accept { color:#fff; background:linear-gradient(180deg,#ec6c6c,#bd3030); box-shadow:0 4px 0 #7f1e1e; }
       #endBtn { display: none; width: 100%; margin-top: 8px; background: linear-gradient(180deg, #5ee08a, #1faa4d); color: #fff; box-shadow: 0 4px 0 #0f6e30, 0 8px 16px rgba(0,0,0,.35); font-size: 1rem; }
       #endBtn.show { display: block; animation: pulse .5s ease-in-out infinite alternate; }
       .how { margin-top: 16px; font-size: .88rem; font-weight: 700; color: #dff5e4; }
@@ -351,7 +361,7 @@
           <button type="button" id="soundBtn" class="ghost icon-only" aria-pressed="true" aria-label="Som ligado. Toque para desligar">🔊</button>
           <button type="button" id="restartBtn" class="ghost">↻ Reiniciar</button>
         </div>
-        <button type="button" id="resetGameBtn" class="ghost reset-game-button">↺ Zerar jogo e voltar à fase 1</button>
+        <button type="button" id="resetGameBtn" class="ghost reset-game-button">↺ Zerar jogo</button>
 
         <details class="how">
           <summary>Como jogar</summary>
@@ -388,6 +398,18 @@
         <p class="sr-only" aria-live="polite" id="liveRegion"></p>
       </section>
     </main>
+
+    <div id="resetConfirm" class="reset-confirm" aria-hidden="true">
+      <section class="reset-confirm-card" role="dialog" aria-modal="true" aria-labelledby="resetConfirmTitle" aria-describedby="resetConfirmText">
+        <div class="reset-confirm-icon" aria-hidden="true">↺</div>
+        <h2 id="resetConfirmTitle">Voltar à fase 1?</h2>
+        <p id="resetConfirmText">Seu progresso salvo será apagado.</p>
+        <div class="reset-confirm-actions">
+          <button type="button" id="cancelResetBtn" class="reset-confirm-cancel">Cancelar</button>
+          <button type="button" id="confirmResetBtn" class="reset-confirm-accept">Zerar jogo</button>
+        </div>
+      </section>
+    </div>
 
     <script>
       "use strict";
@@ -1113,10 +1135,29 @@
         banner("Embaralhado! 🔀");
       });
       document.getElementById("restartBtn").addEventListener("click", function () { startLevel(level); });
-      document.getElementById("resetGameBtn").addEventListener("click", function () {
+      var resetConfirm = document.getElementById("resetConfirm");
+      var resetGameBtn = document.getElementById("resetGameBtn");
+      var cancelResetBtn = document.getElementById("cancelResetBtn");
+      var confirmResetBtn = document.getElementById("confirmResetBtn");
+      function closeResetConfirm() {
+        resetConfirm.classList.remove("show");
+        resetConfirm.setAttribute("aria-hidden", "true");
+        resetGameBtn.focus();
+      }
+      resetGameBtn.addEventListener("click", function () {
         if (busy) { banner("Aguarde a jogada terminar para zerar o jogo."); return; }
-        if (!window.confirm("Zerar todo o progresso salvo neste aparelho e começar uma nova partida na fase 1?")) return;
+        resetConfirm.classList.add("show");
+        resetConfirm.setAttribute("aria-hidden", "false");
+        cancelResetBtn.focus();
+      });
+      cancelResetBtn.addEventListener("click", closeResetConfirm);
+      resetConfirm.addEventListener("click", function (event) { if (event.target === resetConfirm) closeResetConfirm(); });
+      document.addEventListener("keydown", function (event) {
+        if (event.key === "Escape" && resetConfirm.classList.contains("show")) closeResetConfirm();
+      });
+      confirmResetBtn.addEventListener("click", function () {
         try { localStorage.removeItem(savedGameKey); localStorage.removeItem(savedLevelKey); } catch (_) {}
+        closeResetConfirm();
         startLevel(1);
         banner("Jogo reiniciado — fase 1!");
       });
