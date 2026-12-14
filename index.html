@@ -413,6 +413,16 @@
       var cfg = null, busy = false, gameOver = false, selected = null;
       var soundOn = true, audioCtx = null;
       var cursor = { r: 0, c: 0 };
+      var savedLevelKey = "veteranos_crush_saved_level_v1";
+      function readSavedLevel() {
+        try {
+          var saved = Number(localStorage.getItem(savedLevelKey));
+          return Number.isSafeInteger(saved) && saved >= 1 && saved <= 1000000 ? saved : 1;
+        } catch (_) { return 1; }
+      }
+      function saveCurrentLevel(n) {
+        try { localStorage.setItem(savedLevelKey, String(n)); } catch (_) {}
+      }
 
       function levelConfig(n) {
         // Progressão pedida: fase 1 = 20 jogadas e objetivo de 7 símbolos;
@@ -956,7 +966,9 @@
       }
 
       function startLevel(n) {
-        level = n; cfg = levelConfig(n);
+        level = Number.isSafeInteger(n) && n >= 1 && n <= 1000000 ? n : 1;
+        saveCurrentLevel(level);
+        cfg = levelConfig(level);
         score = 0; moves = cfg.moves; collected = 0; shuffles = cfg.shuffles;
         busy = false; gameOver = false; selected = null;
         document.getElementById("overlay").classList.remove("show");
@@ -1069,7 +1081,7 @@
         legend.appendChild(chip);
       });
 
-      startLevel(1);
+      startLevel(readSavedLevel());
     </script>
   </body>
 </html>
