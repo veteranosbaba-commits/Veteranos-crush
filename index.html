@@ -103,6 +103,8 @@
       button:disabled { filter: grayscale(.7) brightness(.75); cursor: default; }
       button.ghost { background: linear-gradient(180deg, #ffffff, #d9e8dc); box-shadow: 0 4px 0 #7d9b86, 0 8px 16px rgba(0,0,0,.35); color: #0b3d1e; }
       button.ghost:active { box-shadow: 0 1px 0 #7d9b86; }
+      .reset-game-button { width:100%; margin-top:8px; background:linear-gradient(180deg,#ffd6d6,#ff9c9c) !important; box-shadow:0 4px 0 #a84343,0 8px 16px rgba(0,0,0,.28) !important; color:#571616 !important; }
+      .reset-game-button:active { box-shadow:0 1px 0 #a84343 !important; }
       #endBtn { display: none; width: 100%; margin-top: 8px; background: linear-gradient(180deg, #5ee08a, #1faa4d); color: #fff; box-shadow: 0 4px 0 #0f6e30, 0 8px 16px rgba(0,0,0,.35); font-size: 1rem; }
       #endBtn.show { display: block; animation: pulse .5s ease-in-out infinite alternate; }
       .how { margin-top: 16px; font-size: .88rem; font-weight: 700; color: #dff5e4; }
@@ -287,6 +289,7 @@
         .controls { display: flex; gap: 6px; margin-top: 7px; }
         .controls button { flex: 1; }
         .controls button.icon-only { flex: 0 0 52px; }
+        .reset-game-button { min-height:34px; margin-top:5px; font-size:.78rem; padding:4px 7px; }
         button { min-height: 38px; font-size: .9rem; padding: 5px 8px; border-radius: 11px; }
         #endBtn { margin-top: 7px; font-size: .95rem; }
         /* Tabuleiro 8 colunas x 10 fileiras, peças QUADRADAS (nada de
@@ -348,6 +351,7 @@
           <button type="button" id="soundBtn" class="ghost icon-only" aria-pressed="true" aria-label="Som ligado. Toque para desligar">🔊</button>
           <button type="button" id="restartBtn" class="ghost">↻ Reiniciar</button>
         </div>
+        <button type="button" id="resetGameBtn" class="ghost reset-game-button">↺ Zerar jogo e voltar à fase 1</button>
 
         <details class="how">
           <summary>Como jogar</summary>
@@ -455,7 +459,7 @@
       }
       function restoreSavedGame(state) {
         level = state.level; cfg = levelConfig(level);
-        score = state.score; moves = state.moves; collected = state.collected; shuffles = state.shuffles;
+        score = state.score; moves = Math.min(state.moves, cfg.moves); collected = state.collected; shuffles = state.shuffles;
         busy = false; gameOver = false; selected = null; nextId = 1;
         document.getElementById("overlay").classList.remove("show");
         Array.prototype.slice.call(boardEl.querySelectorAll(".tile,.particle,.floater")).forEach(function (node) { node.remove(); });
@@ -476,17 +480,16 @@
       }
 
       function levelConfig(n) {
-        // Progressão pedida: fase 1 = 20 jogadas e objetivo de 7 símbolos;
-        // a cada fase, +1 jogada e +1 símbolo no objetivo, sem teto
-        // (fase 2 = 21/8, fase 3 = 22/9, e assim por diante).
+        // Cada fase oferece exatamente 10 jogadas além da meta de escudos.
+        // A meta cresce em 1 escudo por fase, sem teto (fase 1 = 7 escudos/17 jogadas).
         // Meta de pontos a partir de 6.000, subindo 600 por fase.
-        // No tabuleiro 8x10 há mais combinações e cascatas, então cada
-        // escudo eliminado vale 70 pontos.
+        // No tabuleiro 8x10 cada escudo eliminado vale 70 pontos.
+        var collectNeed = 6 + n;
         return {
-          moves: 19 + n,
+          moves: collectNeed + 10,
           target: Math.min(6000 + (n - 1) * 600, 12000),
           collectType: COLLECT_ORDER[(n - 1) % COLLECT_ORDER.length],
-          collectNeed: 6 + n,
+          collectNeed: collectNeed,
           shuffles: 3
         };
       }
@@ -1110,6 +1113,13 @@
         banner("Embaralhado! 🔀");
       });
       document.getElementById("restartBtn").addEventListener("click", function () { startLevel(level); });
+      document.getElementById("resetGameBtn").addEventListener("click", function () {
+        if (busy) { banner("Aguarde a jogada terminar para zerar o jogo."); return; }
+        if (!window.confirm("Zerar todo o progresso salvo neste aparelho e começar uma nova partida na fase 1?")) return;
+        try { localStorage.removeItem(savedGameKey); localStorage.removeItem(savedLevelKey); } catch (_) {}
+        startLevel(1);
+        banner("Jogo reiniciado — fase 1!");
+      });
       document.getElementById("endBtn").addEventListener("click", function () {
         if (objectivesMet() && !gameOver && !busy) endLevel(true);
       });
