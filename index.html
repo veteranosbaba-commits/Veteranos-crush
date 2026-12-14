@@ -414,6 +414,7 @@
       var soundOn = true, audioCtx = null;
       var cursor = { r: 0, c: 0 };
       var savedLevelKey = "veteranos_crush_saved_level_v1";
+      var savedGameKey = "veteranos_crush_current_game_v1";
       function readSavedLevel() {
         try {
           var saved = Number(localStorage.getItem(savedLevelKey));
@@ -422,6 +423,56 @@
       }
       function saveCurrentLevel(n) {
         try { localStorage.setItem(savedLevelKey, String(n)); } catch (_) {}
+      }
+      function saveGameProgress() {
+        if (!cfg || busy || grid.length !== ROWS || grid.some(function (row) { return !row || row.length !== COLS || row.some(function (tile) { return !tile; }); })) return;
+        try {
+          var state = {
+            version: 1, level: level, score: score, moves: moves, collected: collected,
+            shuffles: shuffles, ended: !!gameOver, won: gameOver ? objectivesMet() : false,
+            board: grid.map(function (row) { return row.map(function (tile) { return tile ? [tile.type, tile.special || null] : null; }); })
+          };
+          localStorage.setItem(savedGameKey, JSON.stringify(state));
+          saveCurrentLevel(level);
+        } catch (_) { /* Armazenamento indisponível: a partida atual segue normalmente. */ }
+      }
+      function readSavedGame() {
+        try {
+          var state = JSON.parse(localStorage.getItem(savedGameKey) || "null");
+          if (!state || state.version !== 1 || !Number.isSafeInteger(state.level) || state.level < 1 || state.level > 1000000 ||
+              !Number.isFinite(state.score) || state.score < 0 || !Number.isSafeInteger(state.moves) || state.moves < 0 ||
+              !Number.isSafeInteger(state.collected) || state.collected < 0 || !Number.isSafeInteger(state.shuffles) || state.shuffles < 0 || state.shuffles > 3 ||
+              !Array.isArray(state.board) || state.board.length !== ROWS || state.board.some(function (row) {
+                return !Array.isArray(row) || row.length !== COLS || row.some(function (tile) {
+                  return !Array.isArray(tile) || tile.length !== 2 ||
+                    !(Number.isInteger(tile[0]) && (tile[0] === -1 || (tile[0] >= 0 && tile[0] < TEAMS.length))) ||
+                    !(tile[1] === null || tile[1] === "row" || tile[1] === "col" || tile[1] === "bomb") ||
+                    (tile[0] === -1 && tile[1] !== null);
+                });
+              }) || (state.ended && typeof state.won !== "boolean")) return null;
+          return state;
+        } catch (_) { return null; }
+      }
+      function restoreSavedGame(state) {
+        level = state.level; cfg = levelConfig(level);
+        score = state.score; moves = state.moves; collected = state.collected; shuffles = state.shuffles;
+        busy = false; gameOver = false; selected = null; nextId = 1;
+        document.getElementById("overlay").classList.remove("show");
+        Array.prototype.slice.call(boardEl.querySelectorAll(".tile,.particle,.floater")).forEach(function (node) { node.remove(); });
+        grid = state.board.map(function (row, r) {
+          return row.map(function (data, c) {
+            var tile = makeTile(data[0], r, c, data[1]);
+            tile.r = r; tile.c = c; positionTile(tile, true);
+            return tile;
+          });
+        });
+        var team = TEAMS[cfg.collectType];
+        document.getElementById("objectiveImg").src = team.img;
+        document.getElementById("objectiveName").textContent = team.name;
+        updateHUD();
+        if (state.ended) endLevel(state.won);
+        else banner("Partida retomada — fase " + level + "!");
+        saveCurrentLevel(level);
       }
 
       function levelConfig(n) {
@@ -861,7 +912,7 @@
             sndBad();
             a.el.classList.add("shake"); b.el.classList.add("shake");
             setTimeout(function () { a.el.classList.remove("shake"); b.el.classList.remove("shake"); }, 320);
-            return wait(300).then(function () { busy = false; updateHUD(); });
+            return wait(300).then(function () { busy = false; updateHUD(); saveGameProgress(); });
           }
           moves--; updateHUD();
           return resolveBoard([{ r: a.r, c: a.c }, { r: b.r, c: b.c }], 0).then(postTurn);
@@ -879,9 +930,9 @@
             // embaralha (grátis) até existir jogada possível de novo
             var tries = 0;
             while (!shuffleBoard(true) && tries++ < 20) { /* tenta de novo */ }
-            busy = false; updateHUD();
+            busy = false; updateHUD(); saveGameProgress();
           }, 900);
-        }
+        } else saveGameProgress();
       }
 
       function shuffleBoard(free) {
@@ -961,6 +1012,7 @@
         }
         document.getElementById("overlayScore").textContent = fmt(score) + " pontos";
         overlay.classList.add("show");
+        saveGameProgress();
         announce(document.getElementById("overlayTitle").textContent);
         setTimeout(function () { btn.focus(); }, 350);
       }
@@ -977,6 +1029,7 @@
         document.getElementById("objectiveName").textContent = team.name;
         buildBoard();
         updateHUD();
+        saveGameProgress();
         setTimeout(function () {
           banner("Fase " + level + " — colete " + cfg.collectNeed + " do " + team.name + "!");
         }, 450);
@@ -1053,7 +1106,7 @@
       });
       document.getElementById("shuffleBtn").addEventListener("click", function () {
         if (busy || gameOver || shuffles <= 0) return;
-        shuffles--; clearSelection(); shuffleBoard(false); updateHUD();
+        shuffles--; clearSelection(); shuffleBoard(false); updateHUD(); saveGameProgress();
         banner("Embaralhado! 🔀");
       });
       document.getElementById("restartBtn").addEventListener("click", function () { startLevel(level); });
@@ -1081,7 +1134,11 @@
         legend.appendChild(chip);
       });
 
-      startLevel(readSavedLevel());
+      var savedGame = readSavedGame();
+      if (savedGame) restoreSavedGame(savedGame);
+      else startLevel(readSavedLevel());
+      window.addEventListener("pagehide", saveGameProgress);
+      document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") saveGameProgress(); });
     </script>
   </body>
 </html>
